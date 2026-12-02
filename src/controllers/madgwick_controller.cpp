@@ -26,6 +26,7 @@ controller_interface::CallbackReturn MadgwickController::on_init()
 
     // Gyroscope calibration.
     auto_declare<std::vector<double>>("gyro_bias", {0.0, 0.0, 0.0});
+    auto_declare<double>("gyro_scale", 1.0);
     auto_declare<bool>("startup_calibration.enabled", true);
     auto_declare<double>("startup_calibration.window_duration", 3.0);
     auto_declare<double>("startup_calibration.timeout", 30.0);
@@ -147,6 +148,14 @@ controller_interface::CallbackReturn MadgwickController::on_configure(
     return controller_interface::CallbackReturn::ERROR;
   }
   parameter_gyro_bias_ = {gyro_bias[0], gyro_bias[1], gyro_bias[2]};
+  
+  gyro_scale_ = get_node()->get_parameter("gyro_scale").as_double();
+  if (!std::isfinite(gyro_scale_) || gyro_scale_ <= 0.0) {
+    RCLCPP_ERROR(
+      get_node()->get_logger(),
+      "gyro_scale must be a positive finite value, got %f", gyro_scale_);
+    return controller_interface::CallbackReturn::ERROR;
+  }
 
   startup_calibration_enabled_ =
     get_node()->get_parameter("startup_calibration.enabled").as_bool();
@@ -262,11 +271,11 @@ controller_interface::CallbackReturn MadgwickController::on_configure(
   RCLCPP_INFO(
     get_node()->get_logger(),
     "MadgwickController configured: beta=%.3f, use_magnetometer=%s, frame_id='%s', "
-    "startup_calibration=%s, gyro_bias parameter=[%.5f, %.5f, %.5f] rad/s, "
+    "startup_calibration=%s, gyro_bias parameter=[%.5f, %.5f, %.5f] rad/s, gyro_scale=%.4f, "
     "mag offset=[%.3f, %.3f, %.3f], mag expected_norm=%.3f, heading_offset=%.2f deg",
     beta, use_magnetometer_ ? "true" : "false", frame_id_.c_str(),
     startup_calibration_enabled_ ? "true" : "false",
-    parameter_gyro_bias_.x(), parameter_gyro_bias_.y(), parameter_gyro_bias_.z(),
+    parameter_gyro_bias_.x(), parameter_gyro_bias_.y(), parameter_gyro_bias_.z(), gyro_scale_,
     mag_offset_.x(), mag_offset_.y(), mag_offset_.z(),
     mag_expected_norm_, heading_offset_deg);
 
@@ -417,8 +426,8 @@ controller_interface::return_type MadgwickController::update(
     return controller_interface::return_type::OK;
   }
 
-  // Remove the bias. The corrected values are also the ones published.
-  const MadgwickFilter::Vector3 gyroscope = raw_gyroscope - gyro_bias_;
+  // gyro_scale compensates a gyroscope that over-reads (1.0 = no correction).
+  const MadgwickFilter::Vector3 gyroscope = gyro_scale_ * (raw_gyroscope - gyro_bias_);
   gyro_x_ = gyroscope.x();
   gyro_y_ = gyroscope.y();
   gyro_z_ = gyroscope.z();

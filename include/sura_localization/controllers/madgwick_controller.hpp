@@ -115,6 +115,8 @@ private:
   GyroBiasEstimator gyro_bias_estimator_;
   MadgwickFilter::Vector3 parameter_gyro_bias_{MadgwickFilter::Vector3::Zero()};
   MadgwickFilter::Vector3 gyro_bias_{MadgwickFilter::Vector3::Zero()};
+  // Applied after bias removal; 1.0 = no correction (gyro_bias stays in raw units).
+  double gyro_scale_{1.0};
   bool startup_calibration_enabled_{true};
   double startup_calibration_timeout_{30.0};
   bool initialize_orientation_{true};
